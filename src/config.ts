@@ -22,7 +22,7 @@ export const REFERENCE_LEG_LENGTH = 0.8789660528788095;
  */
 export const LENGTH_PARAMS = [
   'stepLength', 'stepWidth', 'stepHeight', 'ankleBack', 'jogStepLength', 'jogStepHeight', 'runStepLength', 'runStepHeight',
-  'runCrouch', 'runBounce', 'crouchDepth', 'crouchHipBack', 'narrowWidth', 'narrowStepWidth', 'ledgeWidth', 'ledgeStepWidth',
+  'runCrouch', 'runBounce', 'crouchDepth', 'crouchHipBack', 'crouchStepWidth', 'narrowWidth', 'narrowStepWidth', 'ledgeWidth', 'ledgeStepWidth',
   'jumpCrouch', 'jumpTuck', 'maxLandingDip', 'idleStepThreshold',
   'toeClearance', 'maxExtraStepHeight', 'maxStepUp', 'maxStepDown', 'maxGapStep', 'maxGapJump', 'maxGapJumpRun', 'groundProbeHeight', 'groundProbeDepth',
   'footProbeHeight', 'footProbeDepth', 'footProbeTolerance', 'kneePoleDistance', 'shoulderForward',
@@ -113,7 +113,7 @@ export function validateConfig(input: ProceduralHumanConfigInput, base: Procedur
   if (num('fingerCurl') < 0) problems.push(`"fingerCurl" must be ≥ 0 (got ${num('fingerCurl')})`);
   if (!(num('maxSlope') > 0 && num('maxSlope') <= 90)) problems.push(`"maxSlope" must be in (0, 90] (got ${num('maxSlope')})`);
   if (!(num('touchMaxReach') > 0 && num('touchMaxReach') <= 1)) problems.push(`"touchMaxReach" must be in (0, 1] (got ${num('touchMaxReach')})`);
-  for (const key of ['narrowWidth', 'narrowStepWidth', 'narrowArmTilt', 'ledgeWidth', 'ledgeStepWidth', 'maxGapStep', 'maxGapJump', 'maxGapJumpRun'] as const) if (num(key) < 0) problems.push(`"${key}" must be ≥ 0 (got ${num(key)})`);
+  for (const key of ['crouchStepWidth', 'narrowWidth', 'narrowStepWidth', 'narrowArmTilt', 'ledgeWidth', 'ledgeStepWidth', 'maxGapStep', 'maxGapJump', 'maxGapJumpRun'] as const) if (num(key) < 0) problems.push(`"${key}" must be ≥ 0 (got ${num(key)})`);
   for (const key of ['touchHoldTime', 'touchCooldown', 'touchCurveRadius'] as const) if (num(key) < 0) problems.push(`"${key}" must be ≥ 0 (got ${num(key)})`);
   if (num('speedEasing') < 0) problems.push(`"speedEasing" must be ≥ 0 (got ${num('speedEasing')})`);
   if (merged.stepWidth !== null && num('stepWidth') < 0) problems.push(`"stepWidth" must be ≥ 0 or null (got ${num('stepWidth')})`);

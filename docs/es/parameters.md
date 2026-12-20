@@ -4,7 +4,7 @@
 
 <!-- Generado por scripts/gen-docs.mjs a partir del código. No editar a mano: `node scripts/gen-docs.mjs`. -->
 
-156 parámetros. Se pasan al crear el personaje (`config`) o en ejecución (`human.setConfig`); todos son
+160 parámetros. Se pasan al crear el personaje (`config`) o en ejecución (`human.setConfig`); todos son
 opcionales y se validan (nombre, número finito y rango).
 
 - **↔** = longitud del cuerpo: se multiplica por `bodyScale` (tamaño del personaje respecto al de referencia de 1,83 m).
@@ -86,9 +86,13 @@ opcionales y se validan (nombre, número finito y rango).
 | Parámetro | Por defecto | Descripción |
 |---|---|---|
 | `crouchDepth` ↔ | 0.32 | Agachado: cuánto bajan las caderas (m). |
-| `crouchHipBack` ↔ | 0.06 | Agachado: cuánto retroceden las caderas para mantener el equilibrio (m). |
+| `crouchHipBack` ↔ | 0.1 | Agachado: cuánto retroceden las caderas para mantener el equilibrio (m). |
 | `crouchPelvisTilt` | 15 | Agachado: inclinación de la pelvis hacia delante (grados). |
-| `crouchLean` | 20 | Agachado: inclinación adicional del torso hacia delante (grados). |
+| `crouchLean` | 20 | Agachado: inclinación adicional del torso hacia delante (grados), repartida entre la parte baja de la columna y el pecho para que la espalda se curve; el cuello endereza parte de ella hacia atrás. |
+| `crouchGaze` | 12 | Agachado: cuánto baja la mirada (grados). |
+| `crouchKneeOut` | 18 | Agachado: cuánto se abren las rodillas hacia fuera (grados, alrededor de la vertical). |
+| `crouchStepWidth` ↔ | 0.08 | Agachado: cuánto más se separan los pies (m, entre los dos). |
+| `crouchToeOut` | 15 | Agachado: cuánto giran hacia fuera las puntas de los pies (grados, cada pie). |
 | `crouchElbowBend` | 35 | Agachado: flexión adicional del codo (grados). |
 | `crouchArmForward` | 15 | Agachado: adelanto de los brazos (grados). |
 | `crouchMaxSpeed` | 0.8 | Agachado: velocidad máxima (m/s). |

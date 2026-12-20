@@ -480,8 +480,44 @@
       {
         "name": "crouchLean",
         "doc": {
-          "en": "Crouching: additional forward lean of the torso (degrees).",
-          "es": "Agachado: inclinación adicional del torso hacia delante (grados)."
+          "en": "Crouching: additional forward lean of the torso (degrees), spread between the lower spine and the chest so the back rounds; the neck straightens part of it back.",
+          "es": "Agachado: inclinación adicional del torso hacia delante (grados), repartida entre la parte baja de la columna y el pecho para que la espalda se curve; el cuello endereza parte de ella hacia atrás."
+        },
+        "length": false,
+        "constructionOnly": false
+      },
+      {
+        "name": "crouchGaze",
+        "doc": {
+          "en": "Crouching: how much lower it looks (degrees).",
+          "es": "Agachado: cuánto baja la mirada (grados)."
+        },
+        "length": false,
+        "constructionOnly": false
+      },
+      {
+        "name": "crouchKneeOut",
+        "doc": {
+          "en": "Crouching: how far the knees open outwards (degrees, about the vertical).",
+          "es": "Agachado: cuánto se abren las rodillas hacia fuera (grados, alrededor de la vertical)."
+        },
+        "length": false,
+        "constructionOnly": false
+      },
+      {
+        "name": "crouchStepWidth",
+        "doc": {
+          "en": "Crouching: how much wider apart the feet go (m, between both).",
+          "es": "Agachado: cuánto más se separan los pies (m, entre los dos)."
+        },
+        "length": true,
+        "constructionOnly": false
+      },
+      {
+        "name": "crouchToeOut",
+        "doc": {
+          "en": "Crouching: how far the toes turn outwards (degrees, each foot).",
+          "es": "Agachado: cuánto giran hacia fuera las puntas de los pies (grados, cada pie)."
         },
         "length": false,
         "constructionOnly": false

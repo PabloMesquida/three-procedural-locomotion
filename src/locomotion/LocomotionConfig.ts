@@ -143,8 +143,19 @@ export interface LocomotionConfig extends PelvisConfig, TorsoConfig, ArmConfig, 
   crouchHipBack: number;
   /** Crouching: forward tilt of the pelvis (degrees). */
   crouchPelvisTilt: number;
-  /** Crouching: additional forward lean of the torso (degrees). */
+  /**
+   * Crouching: additional forward lean of the torso (degrees), spread between the lower spine and the chest so the
+   * back rounds; the neck straightens part of it back.
+   */
   crouchLean: number;
+  /** Crouching: how much lower it looks (degrees). */
+  crouchGaze: number;
+  /** Crouching: how far the knees open outwards (degrees, about the vertical). */
+  crouchKneeOut: number;
+  /** Crouching: how much wider apart the feet go (m, between both). */
+  crouchStepWidth: number;
+  /** Crouching: how far the toes turn outwards (degrees, each foot). */
+  crouchToeOut: number;
   /** Crouching: additional elbow bend (degrees). */
   crouchElbowBend: number;
   /** Crouching: how far forward the arms move (degrees). */
@@ -414,9 +425,13 @@ export const defaultLocomotionConfig: LocomotionConfig = {
   runArmInward: 30,
 
   crouchDepth: 0.32,
-  crouchHipBack: 0.06,
+  crouchHipBack: 0.1,
   crouchPelvisTilt: 15,
   crouchLean: 20,
+  crouchGaze: 12,
+  crouchKneeOut: 18,
+  crouchStepWidth: 0.08,
+  crouchToeOut: 15,
   crouchElbowBend: 35,
   crouchArmForward: 15,
   crouchMaxSpeed: 0.8,

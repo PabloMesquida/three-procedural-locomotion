@@ -29,6 +29,8 @@ export class FootstepPlanner {
    * e.g. on a narrow path. Applied by `syncStepWidth`.
    */
   widthOverride: number | null = null;
+  /** How far every landing turns the toes outwards (rad, each foot to its side), e.g. crouching. */
+  toeOut = 0;
   /** Added to every landing (world, m), e.g. to put the steps along the middle of a narrow path. */
   readonly landingShift = new Vector3();
 
@@ -218,11 +220,17 @@ export class FootstepPlanner {
    * up to 170° while the body went on down.
    */
   placeLanding(side: Side, desired: Vector3, footYaw: number, outPosition: Vector3, outRotation: Quaternion): void {
+    footYaw += this.toeOutYaw(side);
     let ground = this.placements[side].update(desired, footYaw);
     if (!ground.grounded && this.deepLanding) ground = this.placements[side].update(desired, footYaw, this.config.groundProbeDepth);
     this.landingGrounded[side] = ground.grounded;
     outPosition.copy(ground.ankleTarget);
     outRotation.copy(ground.footRotation);
+  }
+
+  /** `toeOut` of that foot as a turn about the vertical (rad, positive = to the left). */
+  toeOutYaw(side: Side): number {
+    return side === 'left' ? this.toeOut : -this.toeOut;
   }
 
   /** Foot placement of a side: its last query of the ground and the height of its ankle. */

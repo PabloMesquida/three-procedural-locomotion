@@ -35,6 +35,13 @@ const SHOULDER_TILT_FREQUENCY = 0.25;
  */
 const RUN_HEAD_ROLL = 0.25;
 const RUN_SHOULDER_TILT = 0.5;
+/**
+ * Curl of the back (`TorsoMotion.curl`, crouching): share done by the chest (the rest, the lower spine), so the back
+ * rounds instead of bending at one point; and fraction of it the neck undoes, bending back, so the head sits over the
+ * trunk instead of sticking out in line with it.
+ */
+const CURL_CHEST_SHARE = 0.45;
+const CURL_NECK_STRAIGHTEN = 0.5;
 const DEG = Math.PI / 180;
 
 export interface TorsoConfig {
@@ -111,6 +118,11 @@ export interface TorsoMotion {
   dt: number;
   /** Additional forward lean (rad), e.g. when running. 0 by default. */
   extraLean?: number;
+  /**
+   * Forward curl of the back (rad), e.g. crouching: like `extraLean`, but spread between the lower spine and the
+   * chest, with the neck straightening part of it back. 0 by default.
+   */
+  curl?: number;
   /** In the air (jump): in free fall the whole body falls together and there is no vertical inertia. */
   airborne?: boolean;
   /** Gaze offset (rad): turn (positive = left) and tilt (positive = down), e.g. natural variation. */
@@ -156,6 +168,7 @@ export class TorsoController {
   private readonly bones: { bone: Bone; rest: Quaternion }[] = [];
   private readonly spine?: Bone;
   private readonly chest?: Bone;
+  private readonly neck?: Bone;
   private readonly head?: Bone;
   /** World rotation of the head at rest, relative to the character's root. */
   private readonly headRestRelative = new Quaternion();
@@ -195,6 +208,7 @@ export class TorsoController {
     this.hips = rig.hips;
     this.spine = rig.spine;
     this.chest = rig.chest;
+    this.neck = rig.neck;
     this.head = rig.head;
     for (const bone of [rig.spine, rig.chest, rig.neck, rig.head]) {
       if (bone) this.bones.push({ bone, rest: bone.quaternion.clone() });
@@ -314,12 +328,15 @@ export class TorsoController {
     // cuelga de la columna, una vez al final.
     // Sin pecho (o sin columna) la compensación la hace entera el hueso que haya.
     const chestShare = this.spine && this.chest ? c.chestRollShare : this.chest ? 1 : 0;
+    // La curvatura (agachado) se reparte igual: el pecho, CURL_CHEST_SHARE; sin uno de los dos, entera en el otro.
+    const curl = motion.curl ?? 0;
+    const chestCurl = this.spine && this.chest ? CURL_CHEST_SHARE : this.chest ? 1 : 0;
     let above: Object3D = this.hips;
     if (this.spine) {
       this.q.setFromAxisAngle(UP, s.spineYaw.value);
       this.q.multiply(this.qAxis.setFromAxisAngle(F, -roll * (1 - chestShare) + s.spineRoll.value));
       // La columna baja absorbe la basculación de la pelvis con los pasos: el tronco no cabecea con ella.
-      this.q.multiply(this.qAxis.setFromAxisAngle(R, s.spinePitch.value - (motion.pelvis.tilt ?? 0)));
+      this.q.multiply(this.qAxis.setFromAxisAngle(R, s.spinePitch.value - (motion.pelvis.tilt ?? 0) - curl * (1 - chestCurl)));
       this.rotateWorld(above, this.spine, this.q);
       above = this.spine;
     }
@@ -329,8 +346,15 @@ export class TorsoController {
     if (this.chest) {
       this.q.setFromAxisAngle(UP, s.chestYaw.value);
       this.q.multiply(this.qAxis.setFromAxisAngle(F, -roll * chestShare));
+      if (curl !== 0) this.q.multiply(this.qAxis.setFromAxisAngle(R, -curl * chestCurl));
       this.rotateWorld(above, this.chest, this.q);
       above = this.chest;
+    }
+
+    // Cuello: con la espalda curvada se endereza (hacia atrás) parte de la curvatura.
+    if (this.neck && this.neck !== this.head && curl !== 0) {
+      this.rotateWorld(above, this.neck, this.q.setFromAxisAngle(R, curl * CURL_NECK_STRAIGHTEN));
+      above = this.neck;
     }
 
     this.shoulderLineTilt = s.shoulderTilt.value;

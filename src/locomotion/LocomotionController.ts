@@ -704,6 +704,11 @@ export class LocomotionController {
   targetCrouch = 0;
   /** Agachado actual: sigue al deseado a velocidad limitada (config.crouchRate). */
   crouch = 0;
+  /**
+   * Agachado de los pies (0–1): separación (crouchStepWidth) y puntas hacia fuera (crouchToeOut). Sigue al agachado
+   * (suavizado) solo mientras da pasos; parado se queda como está, para no recolocar los pies al agacharse o levantarse.
+   */
+  private crouchFeet = 0;
   /** Narrow paths: what it found under and ahead of the body (see NarrowPath). */
   readonly narrowPath: NarrowPath;
   /** How much it is balancing on a narrow path (0–1): follows the path at `narrowRate`. */
@@ -1154,9 +1159,13 @@ export class LocomotionController {
   /** Stops the character and rests both feet in their neutral position (keeps the desired crouch). */
   reset(): void {
     this.syncPlacementConfig();
-    this.planner.widthOverride = null;
-    this.planner.syncStepWidth();
     this.crouch = Math.min(Math.max(this.targetCrouch, 0), 1);
+    // Los pies, ya en la postura del agachado que tenga.
+    this.crouchFeet = smoothstep(this.crouch);
+    this.planner.toeOut = this.crouchFeet * this.config.crouchToeOut * DEG;
+    const crouchWidth = this.crouchFeet * this.config.crouchStepWidth;
+    this.planner.widthOverride = crouchWidth > 0 ? this.planner.naturalStepWidth() + crouchWidth : null;
+    this.planner.syncStepWidth();
     this.jumping.reset();
     this.strideJump = null;
     this.leap.pending = false;
@@ -1223,8 +1232,8 @@ export class LocomotionController {
       foot.phase = 'PLANTED';
       foot.swing.t = 0;
       foot.steps = 0;
-      // Orientación del pie respecto al cuerpo en reposo: torsión 0.
-      this.restFootYaw[side] = wrapAngle(this.footYaw(side, foot.plantedRotation) - this.bodyYaw());
+      // Orientación del pie respecto al cuerpo en reposo: torsión 0 (sin las puntas hacia fuera del agachado).
+      this.restFootYaw[side] = wrapAngle(this.footYaw(side, foot.plantedRotation) - this.bodyYaw() - this.planner.toeOutYaw(side));
     }
   }
 
@@ -1249,7 +1258,8 @@ export class LocomotionController {
     // Con `dt`, el pivote avanza hacia lo que pide la torsión, a MAX_PIVOT_RATE como mucho: un pie
     // que aterriza con el cuerpo ya pasado (estaba en el aire cuando empezó el giro) no salta de golpe.
     if (dt !== undefined) {
-      const twist = wrapAngle(this.bodyYaw() + this.restFootYaw[side] - this.footYaw(side, rotation));
+      // Con las puntas hacia fuera (agachado, ver toeOut), eso es lo que no tuerce la pierna.
+      const twist = wrapAngle(this.bodyYaw() + this.restFootYaw[side] + this.planner.toeOutYaw(side) - this.footYaw(side, rotation));
       const turning = this.body.state.turnRate;
       // Pivotando para dar la vuelta (más giro por paso, ver MoveToController), la cadera admite más
       // torsión antes de que el pie gire en el suelo, como en una persona.
@@ -1405,6 +1415,10 @@ export class LocomotionController {
     const k = smoothstep(this.crouch);
     const kb = smoothstep(this.balance);
     const kl = smoothstep(this.ledgeBlend);
+    // Los pies, agachado, más separados y con las puntas hacia fuera, pero solo en los pasos: parado, los pies no se
+    // mueven al agacharse ni al levantarse (se quedan como estaban hasta el próximo paso).
+    if (this.gait.mode !== 'idle') this.crouchFeet = k;
+    this.planner.toeOut = this.crouchFeet * this.config.crouchToeOut * DEG * (1 - kb) * (1 - kl);
     this.body.speedLimit = Math.min(
       this.config.runSpeed + (this.config.crouchMaxSpeed - this.config.runSpeed) * k,
       this.config.runSpeed + (this.config.narrowMaxSpeed - this.config.runSpeed) * kb,
@@ -1638,7 +1652,10 @@ export class LocomotionController {
       const leg = this.legs[side];
       const foot = feet[side];
       worldPosition(leg.ik.leg.thigh, this.pole);
-      this.pole.add(this.tmp.copy(leg.poleOffsetLocal).applyQuaternion(this.qRoot));
+      this.tmp.copy(leg.poleOffsetLocal).applyQuaternion(this.qRoot);
+      // Agachado, las rodillas se abren (cada una hacia su lado).
+      if (k > 0) this.tmp.applyAxisAngle(UP, (side === 'left' ? 1 : -1) * k * cfg.crouchKneeOut * DEG);
+      this.pole.add(this.tmp);
       leg.result = leg.ik.solve(foot.position, this.pole, foot.rotation);
       if (foot.phase === 'SWING' && this.gait.blend > 0 && !inAir) this.swingAnkle(side);
       // En el aire tras un salto, los dedos vuelven a su reposo.
@@ -1676,9 +1693,11 @@ export class LocomotionController {
       speed: this.poseSpeed,
       angularVelocity: bodyState.angularVelocity,
       dt,
-      extraLean: (((cfg.walkLean + (this.gait.run(cfg.jogLean, cfg.runLean) - cfg.walkLean) * this.gait.blend + k * cfg.crouchLean) * Math.PI) / 180 + this.jumping.lean() + this.variationNow.lean + this.stairLean + this.leapLean()) * (1 - kl) + this.ledgeLean,
+      extraLean: (((cfg.walkLean + (this.gait.run(cfg.jogLean, cfg.runLean) - cfg.walkLean) * this.gait.blend) * Math.PI) / 180 + this.jumping.lean() + this.variationNow.lean + this.stairLean + this.leapLean()) * (1 - kl) + this.ledgeLean,
+      // Agachado, la espalda se curva (en vez de doblarse por un punto) y la mirada baja.
+      curl: k * cfg.crouchLean * DEG * (1 - kl),
       airborne: bodyState.airborne,
-      headOffset: { yaw: this.variationNow.headYaw + gaze, pitch: this.variationNow.headPitch + this.glance + this.jumping.gaze() + DOWN_GAZE * Math.max(-this.stairSlope, 0) + kb * cfg.narrowGaze * DEG + kl * LEDGE_GAZE_DOWN },
+      headOffset: { yaw: this.variationNow.headYaw + gaze, pitch: this.variationNow.headPitch + this.glance + this.jumping.gaze() + DOWN_GAZE * Math.max(-this.stairSlope, 0) + kb * cfg.narrowGaze * DEG + kl * LEDGE_GAZE_DOWN + k * cfg.crouchGaze * DEG },
       headNod: 1 / (1 + STAIR_HEAD_STEADY * Math.abs(this.stairSlope)),
       running: this.gait.blend,
     });
@@ -2574,11 +2593,13 @@ export class LocomotionController {
     const step = cfg.narrowRate * dt;
     this.balance += clamp(target - this.balance, -step, step);
     const kb = smoothstep(this.balance);
+    // Agachado, los pies algo más separados (crouchStepWidth; ver crouchFeet).
+    const crouchWidth = this.crouchFeet * cfg.crouchStepWidth;
     if (kb <= 0) {
-      this.planner.widthOverride = null;
+      this.planner.widthOverride = crouchWidth > 0 ? this.planner.naturalStepWidth() + crouchWidth : null;
       return;
     }
-    const natural = this.planner.naturalStepWidth();
+    const natural = this.planner.naturalStepWidth() + crouchWidth;
     const footWidth = FOOT_WIDTH * (this.stairs.toeFront + this.stairs.heelBack);
     // Parando (los últimos pasos ya se planean así) y parado, los pies a su anchura; arrancando, se juntan.
     const standing = 1 - smoothstep(Math.min(s.speed, this.body.targetSpeed) / (IDLE_ARMS_SPEED * cfg.walkSpeed));
