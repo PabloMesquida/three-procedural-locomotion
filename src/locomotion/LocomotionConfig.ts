@@ -137,7 +137,10 @@ export interface LocomotionConfig extends PelvisConfig, TorsoConfig, ArmConfig, 
    */
   runArmInward: number;
 
-  /** Crouching: how much the hips drop (m). */
+  /**
+   * Crouching: how much the hips drop (m). Where the feet have to climb (stairs, a high stone) they drop less, up to
+   * half of it, so the legs have room to step up.
+   */
   crouchDepth: number;
   /** Crouching: how far the hips move back to keep balance (m). */
   crouchHipBack: number;
@@ -158,8 +161,8 @@ export interface LocomotionConfig extends PelvisConfig, TorsoConfig, ArmConfig, 
   crouchToeOut: number;
   /**
    * Crouching: stopped, one foot ahead of the other (m, between both; positive = the left one ahead, negative = the
-   * right one), the back one on its toes. Only in the steps it takes crouched: crouching where it stands, the feet
-   * don't move.
+   * right one), the back one on its toes. Crouching where it stands, it takes a couple of steps to place them (and to
+   * bring them together again when it stands up).
    */
   crouchStagger: number;
   /** Crouching: how far the heel of the back foot rises (degrees, with the whole `crouchStagger`). */

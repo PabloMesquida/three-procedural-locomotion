@@ -85,7 +85,7 @@ are optional and validated (name, finite number and range).
 
 | Parameter | Default | Description |
 |---|---|---|
-| `crouchDepth` ↔ | 0.32 | Crouching: how much the hips drop (m). |
+| `crouchDepth` ↔ | 0.32 | Crouching: how much the hips drop (m). Where the feet have to climb (stairs, a high stone) they drop less, up to half of it, so the legs have room to step up. |
 | `crouchHipBack` ↔ | 0.1 | Crouching: how far the hips move back to keep balance (m). |
 | `crouchPelvisTilt` | 15 | Crouching: forward tilt of the pelvis (degrees). |
 | `crouchLean` | 28 | Crouching: additional forward lean of the torso (degrees), spread between the lower spine and the chest so the back rounds; the neck straightens part of it back. |
@@ -93,7 +93,7 @@ are optional and validated (name, finite number and range).
 | `crouchKneeOut` | 18 | Crouching: how far the knees open outwards (degrees, about the vertical). |
 | `crouchStepWidth` ↔ | 0.08 | Crouching: how much wider apart the feet go (m, between both). |
 | `crouchToeOut` | 15 | Crouching: how far the toes turn outwards (degrees, each foot). |
-| `crouchStagger` ↔ | 0.35 | Crouching: stopped, one foot ahead of the other (m, between both; positive = the left one ahead, negative = the right one), the back one on its toes. Only in the steps it takes crouched: crouching where it stands, the feet don't move. |
+| `crouchStagger` ↔ | 0.35 | Crouching: stopped, one foot ahead of the other (m, between both; positive = the left one ahead, negative = the right one), the back one on its toes. Crouching where it stands, it takes a couple of steps to place them (and to bring them together again when it stands up). |
 | `crouchHeelLift` | 40 | Crouching: how far the heel of the back foot rises (degrees, with the whole `crouchStagger`). |
 | `crouchElbowBend` | 25 | Crouching: additional elbow bend (degrees). |
 | `crouchArmForward` | 18 | Crouching: how far forward the arms move (degrees). |

@@ -107,6 +107,12 @@ const SIDES: readonly Side[] = ['left', 'right'];
 /** Minimum distance between the toes and the ground during the swing (m). */
 /** Samples (in time) of the swing to compute the height of the arc. */
 const CLEARANCE_SAMPLES = 12;
+/**
+ * Over stairs, above the tread it lands on, the sole needs no `toeClearance`, only not to go into it (see
+ * stairSwingExtra): it is going down onto it. Only on a step that changes level at least this × `maxStepUp` (on uneven
+ * ground the profile follows the bumps less closely, and the toes grazed them).
+ */
+const OWN_TREAD_MIN_RISE = 0.25;
 /** Minimum time to go from a flat foot to full push-off with the toes (s). */
 const TOE_OFF_RAMP = 0.1;
 /**
@@ -460,6 +466,16 @@ const CROUCH_ARM_LEAD = 14;
 /** Crouching, the hands open: `fingerCurl` × this. */
 const CROUCH_FINGER_CURL = 0.5;
 /**
+ * Crouching, the hips go down less where the feet have to climb (see updateCrouchLift): this × the height between the
+ * two feet or, in the air, up to the highest ground the swing clears, at most CROUCH_MAX_LIFT × `crouchDepth`. On
+ * stairs the back foot is a step lower and its knee, over the step ahead, almost touched it; on a high stone the leg
+ * ran out of room to bend.
+ */
+const CROUCH_CLIMB_LIFT = 0.8;
+const CROUCH_MAX_LIFT = 0.5;
+/** How fast that lift follows the ground (1/s). */
+const CROUCH_LIFT_RATE = 4;
+/**
  * Running, the foot in the air limits the height of the hips (as a leg that has to reach it) during the first
  * SWING_REACH_EARLY of the swing and from SWING_REACH_LATE on. Running fast (pace 1), those windows shrink by
  * FAST_SWING_REACH (the late one, 0.6 of that towards the end).
@@ -723,14 +739,16 @@ export class LocomotionController {
   /** Agachado actual: sigue al deseado a velocidad limitada (config.crouchRate). */
   crouch = 0;
   /**
-   * Agachado de los pies (0–1): separación (crouchStepWidth) y puntas hacia fuera (crouchToeOut). Sigue al agachado
-   * (suavizado) solo mientras da pasos; parado se queda como está, para no recolocar los pies al agacharse o levantarse.
+   * Agachado de los pies (0–1): separación (crouchStepWidth), puntas hacia fuera (crouchToeOut) y, parado, un pie
+   * adelantado (crouchStagger). Sigue al agachado (suavizado), también parado: los pies se recolocan con pasos.
    */
   private crouchFeet = 0;
   /** Parándose o parado (sin velocidad pedida): agachado, un pie por delante del otro (crouchStagger). */
   private crouchStopping = true;
   /** Talón levantado del pie de atrás, agachado y parado (rad; ver crouchHeel). */
   private readonly crouchHeelAngle: Record<Side, number> = { left: 0, right: 0 };
+  /** Agachado, cuánto menos bajan las caderas donde los pies tienen que subir (m; ver updateCrouchLift). */
+  private crouchLift = 0;
   /** Narrow paths: what it found under and ahead of the body (see NarrowPath). */
   readonly narrowPath: NarrowPath;
   /** How much it is balancing on a narrow path (0–1): follows the path at `narrowRate`. */
@@ -845,6 +863,11 @@ export class LocomotionController {
   private readonly toeBend: Record<Side, number> = { left: 0, right: 0 };
   /** Highest ground under the toes along the planned swing of each foot (m, world; see swingHeight). */
   private readonly swingGround: Record<Side, number> = { left: Number.NEGATIVE_INFINITY, right: Number.NEGATIVE_INFINITY };
+  /**
+   * Suelo más alto que pisa o salva cada pie en el aire, sin el del despegue (que, tras un salto, puede estar en el
+   * aire): el de la huella o el punto donde aterriza y el que pasa por debajo (ver updateCrouchLift).
+   */
+  private readonly swingClimb: Record<Side, number> = { left: Number.NEGATIVE_INFINITY, right: Number.NEGATIVE_INFINITY };
   private readonly ankleAxis = new Vector3();
   private readonly ankleShin = new Vector3();
   private readonly ankleFoot = new Vector3();
@@ -1193,6 +1216,7 @@ export class LocomotionController {
     const heel = this.config.crouchStagger === 0 ? 0 : this.crouchFeet * this.config.crouchHeelLift * DEG;
     this.crouchHeelAngle.left = this.config.crouchStagger < 0 ? heel : 0;
     this.crouchHeelAngle.right = this.config.crouchStagger > 0 ? heel : 0;
+    this.crouchLift = 0;
     const crouchWidth = this.crouchFeet * this.config.crouchStepWidth;
     this.planner.widthOverride = crouchWidth > 0 ? this.planner.naturalStepWidth() + crouchWidth : null;
     this.planner.syncStepWidth();
@@ -1446,11 +1470,12 @@ export class LocomotionController {
     const crouchStep = this.config.crouchRate * dt;
     this.crouch += Math.max(-crouchStep, Math.min(crouchStep, crouchTarget - this.crouch));
     const k = smoothstep(this.crouch);
+    this.updateCrouchLift(dt);
     const kb = smoothstep(this.balance);
     const kl = smoothstep(this.ledgeBlend);
-    // Los pies, agachado, más separados y con las puntas hacia fuera, pero solo en los pasos: parado, los pies no se
-    // mueven al agacharse ni al levantarse (se quedan como estaban hasta el próximo paso).
-    if (this.gait.mode !== 'idle') this.crouchFeet = k;
+    // Los pies, agachado, más separados y con las puntas hacia fuera. También parado: al agacharse da un par de pasos
+    // para abrir y escalonar los pies, y al levantarse otros para juntarlos.
+    this.crouchFeet = k;
     this.planner.toeOut = this.crouchFeet * this.config.crouchToeOut * DEG * (1 - kb) * (1 - kl);
     // Y parándose (los últimos pasos) o parado, un pie por delante del otro; caminando no (cojearía).
     this.crouchStopping = this.body.targetSpeed <= IDLE_SPEED * this.config.walkSpeed;
@@ -1649,7 +1674,10 @@ export class LocomotionController {
       forward: bodyState.forward,
       supportWeights: bodyState.supportWeights,
       speed: this.poseSpeed,
-      targetHeight: (inAir ? this.airHeight() : this.runHeight()) - k * cfg.crouchDepth + this.jumping.hipOffset(),
+      targetHeight:
+        (inAir ? this.airHeight() : this.runHeight()) -
+        k * Math.max(cfg.crouchDepth - this.crouchLift, 0) +
+        this.jumping.hipOffset(),
       standHeight: this.planner.standHeight(),
       extraPitch: (k * cfg.crouchPelvisTilt * Math.PI) / 180,
       reachWeights: inAir
@@ -1948,7 +1976,15 @@ export class LocomotionController {
     let limit = Number.POSITIVE_INFINITY;
     if (stairs.run > 0 && stairs.blend > 0) {
       // Paso igual a la huella.
-      limit = this.config.runSpeed + (this.speedForStep(stairs.run) - this.config.runSpeed) * stairs.blend;
+      const stairSpeed = this.speedForStep(stairs.run);
+      // Antes de la escalera, frenando desde que la ve para llegar al primer escalón ya a esa velocidad (con la mitad
+      // de la deceleración, como delante de una pared). El límite entraba poco a poco (`blend`), sin mirar lo lejos que
+      // estaba: llegaba rápido, con un paso largo al primer escalón y otro corto, en la misma huella, mientras frenaba
+      // (en una de caracol, que se sube por dentro, con huellas cortas).
+      const ahead = stairs.stairsAhead(this.body.state.position);
+      limit = Number.isFinite(ahead)
+        ? Math.sqrt(stairSpeed * stairSpeed + this.config.deceleration * Math.max(ahead, 0))
+        : this.config.runSpeed + (stairSpeed - this.config.runSpeed) * stairs.blend;
     }
     // Apoyando el pie al borde de un hueco para cruzarlo con el paso siguiente: despacio hasta ese paso.
     if (stairs.gapWait) limit = Math.min(limit, stairs.gapWaitSpeed);
@@ -2487,6 +2523,22 @@ export class LocomotionController {
   }
 
   /**
+   * How much less the hips go down crouching (m; see CROUCH_CLIMB_LIFT): from the height the feet have to climb, the
+   * ground under one planted foot over the other's or, for a foot in the air, the highest ground it lands on or its
+   * swing clears (not where it took off: after a jump, in the air) over the other's. Follows it at CROUCH_LIFT_RATE.
+   */
+  private updateCrouchLift(dt: number): void {
+    const ground = (side: Side): number => this.feet[side].planted.y - this.legs[side].ankleHeight;
+    let climb = Math.abs(ground('left') - ground('right'));
+    for (const side of SIDES) {
+      if (this.feet[side].phase !== 'SWING') continue;
+      climb = Math.max(climb, this.swingClimb[side] - ground(side === 'left' ? 'right' : 'left'));
+    }
+    const target = Math.min(CROUCH_CLIMB_LIFT * climb, CROUCH_MAX_LIFT * this.config.crouchDepth);
+    this.crouchLift += (target - this.crouchLift) * (1 - Math.exp(-CROUCH_LIFT_RATE * dt));
+  }
+
+  /**
    * Crouched and stopped with one foot ahead of the other (crouchStagger), the back one stands on its toes: its heel
    * rises `crouchHeelLift` with the whole stagger behind (half of it from between both feet), less with less. Only
    * planted (or lifting off); it rises and lowers at CROUCH_HEEL_RATE. Returns the angle (rad).
@@ -2980,6 +3032,7 @@ export class LocomotionController {
     // la escalera veía en él un escalón y cada paso subía la rodilla al máximo (maxExtraStepHeight).
     const level = (this.balance > 0.5 || this.narrowPath.narrow) && Math.abs(foot.swing.landing.y - foot.planted.y) < this.stairs.edgeHeight;
     this.swingGround[foot.side] = Math.max(foot.swing.start.y, foot.swing.landing.y) - this.legs[foot.side].ankleHeight;
+    this.swingClimb[foot.side] = foot.swing.landing.y - this.legs[foot.side].ankleHeight;
     if (this.stairs.active && !level) return base + Math.min(this.stairSwingExtra(foot, base), this.config.maxExtraStepHeight);
     const roll = this.legs[foot.side].roll;
     const n = CLEARANCE_SAMPLES;
@@ -2996,6 +3049,7 @@ export class LocomotionController {
       groundY.push(this.detector.castDown(toe, 3, this.sampleHit) ? this.sampleHit.point.y : -Infinity);
     }
     this.swingGround[foot.side] = Math.max(this.swingGround[foot.side], ...groundY);
+    this.swingClimb[foot.side] = Math.max(this.swingClimb[foot.side], ...groundY);
     let extra = 0;
     for (let i = 1; i < n; i++) {
       const ground = Math.max(groundY[i], groundY[i + 1]);
@@ -3027,6 +3081,14 @@ export class LocomotionController {
       Math.abs(swing.landing.y - foot.planted.y) < edge
         ? Math.max(swing.landing.y, foot.planted.y) - this.planner.placement(foot.side).ankleHeight + edge
         : Number.NEGATIVE_INFINITY;
+    // Sobre la huella en la que aterriza, sin holgura (OWN_TREAD_MIN_RISE): el pie baja a ella. Al bajar a apoyarse,
+    // la articulación de los dedos ya está a su altura con el arco casi en 0, y la holgura que le faltaba, dividida por
+    // 0,05, hacía que cada paso de una escalera subiera maxExtraStepHeight (la rodilla al máximo y, desde atrás, el pie
+    // levantado como en una patada).
+    const landingTread =
+      Math.abs(swing.landing.y - swing.start.y) >= OWN_TREAD_MIN_RISE * this.config.maxStepUp
+        ? profile.treadIndex(profile.along(swing.landing))
+        : -1;
     const along = this.sampleAxis.subVectors(roll.toeLocal, roll.heelLocal);
     const toes = this.stairs.toeFront - along.length();
     along.normalize();
@@ -3039,6 +3101,7 @@ export class LocomotionController {
     for (let k = 0; k < points.length; k++) {
       let previousU = Number.NaN;
       let previousY = 0;
+      let previousTread = -1;
       for (let i = 1; i <= n; i++) {
         evaluateSwing(swing, i / n, base, this.samplePos, this.sampleRot, walk, this.gait.pace);
         const p = this.tmp.copy(points[k]).applyQuaternion(this.sampleRot).add(this.samplePos);
@@ -3049,14 +3112,17 @@ export class LocomotionController {
           const t = profile.tangent(u, this.stairTangent);
           if (length > 1e-6) u += (toes * (d.x * t.x + d.z * t.z)) / length / profile.pathScale(p);
         }
+        const tread = profile.treadIndex(u);
         if (!Number.isNaN(previousU)) {
           // La muestra anterior debe librar el suelo entre ella y esta (ningún borde se cuela entre las dos).
+          const own = tread >= 0 && tread === previousTread && tread === landingTread;
           const ground = profile.maxHeight(previousU, u);
-          const deficit = ground + this.config.toeClearance - previousY;
+          const deficit = ground + (own ? 0 : this.config.toeClearance) - previousY;
           if (deficit > 0 && ground >= counts) extra = Math.max(extra, deficit / Math.max(swingArc((i - 1) / n, walk), 0.05));
         }
         previousU = u;
         previousY = p.y;
+        previousTread = tread;
       }
     }
     return extra;

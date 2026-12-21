@@ -453,8 +453,8 @@
       {
         "name": "crouchDepth",
         "doc": {
-          "en": "Crouching: how much the hips drop (m).",
-          "es": "Agachado: cuánto bajan las caderas (m)."
+          "en": "Crouching: how much the hips drop (m). Where the feet have to climb (stairs, a high stone) they drop less, up to half of it, so the legs have room to step up.",
+          "es": "Agachado: cuánto bajan las caderas (m). Donde los pies tienen que subir (una escalera, una piedra alta) bajan menos, hasta la mitad, para que las piernas tengan sitio para subir."
         },
         "length": true,
         "constructionOnly": false
@@ -525,8 +525,8 @@
       {
         "name": "crouchStagger",
         "doc": {
-          "en": "Crouching: stopped, one foot ahead of the other (m, between both; positive = the left one ahead, negative = the right one), the back one on its toes. Only in the steps it takes crouched: crouching where it stands, the feet don't move.",
-          "es": "Agachado: parado, un pie por delante del otro (m, entre los dos; positivo = el izquierdo delante, negativo = el derecho), el de atrás sobre la punta. Solo en los pasos que da agachado: al agacharse donde está, los pies no se mueven."
+          "en": "Crouching: stopped, one foot ahead of the other (m, between both; positive = the left one ahead, negative = the right one), the back one on its toes. Crouching where it stands, it takes a couple of steps to place them (and to bring them together again when it stands up).",
+          "es": "Agachado: parado, un pie por delante del otro (m, entre los dos; positivo = el izquierdo delante, negativo = el derecho), el de atrás sobre la punta. Al agacharse donde está, da un par de pasos para colocarlos (y otros para juntarlos al levantarse)."
         },
         "length": true,
         "constructionOnly": false

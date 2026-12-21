@@ -85,7 +85,7 @@ opcionales y se validan (nombre, número finito y rango).
 
 | Parámetro | Por defecto | Descripción |
 |---|---|---|
-| `crouchDepth` ↔ | 0.32 | Agachado: cuánto bajan las caderas (m). |
+| `crouchDepth` ↔ | 0.32 | Agachado: cuánto bajan las caderas (m). Donde los pies tienen que subir (una escalera, una piedra alta) bajan menos, hasta la mitad, para que las piernas tengan sitio para subir. |
 | `crouchHipBack` ↔ | 0.1 | Agachado: cuánto retroceden las caderas para mantener el equilibrio (m). |
 | `crouchPelvisTilt` | 15 | Agachado: inclinación de la pelvis hacia delante (grados). |
 | `crouchLean` | 28 | Agachado: inclinación adicional del torso hacia delante (grados), repartida entre la parte baja de la columna y el pecho para que la espalda se curve; el cuello endereza parte de ella hacia atrás. |
@@ -93,7 +93,7 @@ opcionales y se validan (nombre, número finito y rango).
 | `crouchKneeOut` | 18 | Agachado: cuánto se abren las rodillas hacia fuera (grados, alrededor de la vertical). |
 | `crouchStepWidth` ↔ | 0.08 | Agachado: cuánto más se separan los pies (m, entre los dos). |
 | `crouchToeOut` | 15 | Agachado: cuánto giran hacia fuera las puntas de los pies (grados, cada pie). |
-| `crouchStagger` ↔ | 0.35 | Agachado: parado, un pie por delante del otro (m, entre los dos; positivo = el izquierdo delante, negativo = el derecho), el de atrás sobre la punta. Solo en los pasos que da agachado: al agacharse donde está, los pies no se mueven. |
+| `crouchStagger` ↔ | 0.35 | Agachado: parado, un pie por delante del otro (m, entre los dos; positivo = el izquierdo delante, negativo = el derecho), el de atrás sobre la punta. Al agacharse donde está, da un par de pasos para colocarlos (y otros para juntarlos al levantarse). |
 | `crouchHeelLift` | 40 | Agachado: cuánto sube el talón del pie de atrás (grados, con todo `crouchStagger`). |
 | `crouchElbowBend` | 25 | Agachado: flexión adicional del codo (grados). |
 | `crouchArmForward` | 18 | Agachado: adelanto de los brazos (grados). |

@@ -209,7 +209,7 @@ function steerAround(o: SpiralOptions): (human: World['human']) => void {
  * la escalera de contrahuella `rise`. Con `underAnkle`, el talón se mide bajo el tobillo (sin contrahuella, en
  * una huella corta sobresale sobre el hueco, como el de una persona).
  */
-function climb(world: World, rise: number, seconds: number, underAnkle = false, steer?: (human: World['human']) => void): StairRun {
+function climb(world: World, rise: number, seconds: number, underAnkle = false, steer?: (human: World['human']) => void, speed = 1): StairRun {
   const { human, terrain } = world;
   const loco = human.locomotion;
   const detector = new RaycastGroundDetector([terrain]);
@@ -218,7 +218,7 @@ function climb(world: World, rise: number, seconds: number, underAnkle = false, 
   const result: StairRun = { worstStance: 0, worstSwing: 0, landings: [], slip: 0, stanceIK: 0, alternates: true };
   const previous: Record<Side, string> = { left: loco.feet.left.phase, right: loco.feet.right.phase };
   steer?.(human);
-  const r = simulate(world, seconds, [[0, (h) => { h.targetSpeed = 1; }]], {
+  const r = simulate(world, seconds, [[0, (h) => { h.targetSpeed = speed; }]], {
     onFrame: () => {
       steer?.(human);
       for (const side of SIDES) {
@@ -321,9 +321,44 @@ describe('escaleras', () => {
         }
         const steps = new Set(r.landings.filter((s) => s > 0 && s < o.count));
         assert.equal(steps.size, o.count - 1, `no pisó todos los escalones: ${r.landings.join(' ')}`);
+        // Un pie por escalón: entre el primero y el último, ninguno se pisa dos veces seguidas (un paso muy corto).
+        const onStairs = r.landings.filter((s) => s > 0 && s < o.count - 1);
+        for (let i = 1; i < onStairs.length; i++) assert.notEqual(onStairs[i], onStairs[i - 1], `repitió escalón: ${r.landings.join(' ')}`);
         assert.ok(Math.abs(world.human.position.y - end) < 0.05, `no llegó al final (raíz a ${world.human.position.y.toFixed(2)} m de ${end.toFixed(2)})`);
       });
     }
+  }
+
+  // Como la del Laboratorio: escalones de 18° y se sube a 1 m del centro, donde las huellas miden ~31 cm. Llegaba a
+  // 1,4 m/s, frenaba ya encima de los primeros escalones y repetía alguno con un paso muy corto. Entra por fuera del
+  // círculo por el que sube (a `out` m), cerrándose hacia él, como en el Laboratorio.
+  for (const { out, crouch } of [{ out: 0.3, crouch: 0 }, { out: 0.9, crouch: 0 }, { out: 0.5, crouch: 1 }]) {
+    it(`llega caminando deprisa a una de caracol (a ${out} m de su camino${crouch ? ', agachado' : ''}) y sube por dentro: frena antes y pisa un escalón por paso desde el primero`, () => {
+      const o: SpiralOptions = { outer: 1.9, walkRadius: 1, stepDeg: 18, rise: 0.17, count: 10 };
+      const approach = 2;
+      let end = 0;
+      const world = createWorld({
+        buildTerrain: (terrain) => { end = addSpiral(terrain, o); },
+        place: (model, scene) => { model.position.set(out, 0, approach); scene.add(model); },
+      });
+      simulate(world, 1, [[0, (h) => { h.targetCrouch = crouch; }]]);
+      const around = steerAround(o);
+      // En línea recta hasta el círculo de la escalera; desde ahí, alrededor.
+      let onCircle = false;
+      const steer = (human: World['human']): void => {
+        onCircle ||= human.position.z <= 0;
+        if (onCircle) around(human);
+        else human.targetHeading = 0;
+      };
+      const r = climb(world, o.rise, 16, false, steer, defaultConfig.walkSpeed);
+      assert.ok(r.slip < 1e-6 && r.stanceIK < 0.001 && r.alternates, `slip ${r.slip}, IK ${r.stanceIK}, ${r.alternates}`);
+      assert.ok(r.worstStance < 0.01, `un pie apoyado sobresale de la huella o se mete en el escalón ${(r.worstStance * 100).toFixed(1)} cm`);
+      const onStairs = r.landings.filter((s) => s > 0 && s < o.count - 1);
+      for (let i = 1; i < onStairs.length; i++) {
+        assert.equal(onStairs[i] - onStairs[i - 1], 1, `no pisó un escalón por paso: ${r.landings.join(' ')}`);
+      }
+      assert.ok(Math.abs(world.human.position.y - end) < 0.05, `no llegó al final (raíz a ${world.human.position.y.toFixed(2)} m de ${end.toFixed(2)})`);
+    });
   }
 
   it('una contrahuella más alta que maxStepUp es una pared: se para delante, quieto y sin meter los pies', () => {

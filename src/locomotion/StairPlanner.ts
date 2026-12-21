@@ -14,6 +14,15 @@ const SAMPLE_SPACING = 0.25;
 /** Margin between the foot and an edge (× foot length). */
 const EDGE_MARGIN = 0.1;
 /**
+ * On stairs, one foot per step: a step that would land on a tread at the height of the stance foot goes to the next one
+ * instead if it advances at least STAIR_NEXT_MIN_ADVANCE × stepLength (not when stopping), that tread is shorter than
+ * STAIR_NEXT_MAX_TREAD × stepLength (a step, not a landing) and the foot fits on the next one at most STAIR_NEXT_REACH ×
+ * stepLength ahead of the stance foot.
+ */
+const STAIR_NEXT_MIN_ADVANCE = 0.05;
+const STAIR_NEXT_MAX_TREAD = 0.75;
+const STAIR_NEXT_REACH = 0.9;
+/**
  * Without a measure of the foot on the model's mesh (see measureFeet): the heel sticks out this much behind
  * the ankle, and the toes this much ahead of the toe joint (× foot length).
  */
@@ -450,6 +459,22 @@ export class StairPlanner {
       if (this.load(k)) nearest = Math.min(nearest, this.aheadOfWall(position, forward, clearance, ground));
     }
     return nearest;
+  }
+
+  /**
+   * Distance (m, along the path where `position` is: on an arc, at its radius) from `position` (world) to the first
+   * edge of the stairs, if all of them are still ahead of it (it hasn't reached the stairs); Infinity otherwise.
+   */
+  stairsAhead(position: Vector3): number {
+    const profile = this.profile;
+    if (profile.edges === 0) return Number.POSITIVE_INFINITY;
+    const u = profile.along(position);
+    for (let i = 0; i < profile.count; i++) {
+      const t = profile.treads[i];
+      if (!t.startEdge || t.gap) continue;
+      return t.start > u ? (t.start - u) * profile.pathScale(position) : Number.POSITIVE_INFINITY;
+    }
+    return Number.POSITIVE_INFINITY;
   }
 
   /**
@@ -924,6 +949,25 @@ export class StairPlanner {
         }
         // Sin saltarse escalones: la primera huella de otro nivel por delante del pie de apoyo es la última posible.
         if (t.start > uStance && Math.abs(height - stanceHeight) >= edge) break;
+      }
+    }
+    // Un pie por escalón: si lo más parecido al paso que daría es una huella a la altura del pie de apoyo (no un
+    // descansillo), y avanza, la siguiente si la alcanza (ver STAIR_NEXT_*). Cuando el aterrizaje caía cerca del borde
+    // entre las dos, a veces repetía escalón con un paso muy corto y daba el siguiente muy largo (en una de caracol,
+    // sobre todo). A la altura de su suelo, no por la huella del perfil en la que cae: en una de caracol, un pie apenas
+    // pasado el borde (bordes radiales, por fuera del camino) puede caer antes de él a lo largo del perfil.
+    const level = bestTread >= 0 ? profile.treads[bestTread] : undefined;
+    const sameLevel = level !== undefined && Math.abs(treadHeight(level, best) - stanceGround) < edge;
+    if (level && sameLevel && natural > STAIR_NEXT_MIN_ADVANCE * c.stepLength && level.end - level.start < STAIR_NEXT_MAX_TREAD * c.stepLength) {
+      for (let i = bestTread + 1; i < end; i++) {
+        const t = profile.treads[i];
+        if (t.cross) break;
+        if (t.gap) continue;
+        if (Math.abs(treadHeight(t, (t.start + t.end) / 2) - stanceGround) >= edge && bounds(i) && lo - uStance <= STAIR_NEXT_REACH * c.stepLength) {
+          best = Math.min(Math.max(uLanding, lo), hi);
+          bestTread = i;
+        }
+        break;
       }
     }
     // Retenido por un hueco que cruza: al borde o pasado el hueco, lo más parecido al paso que daría (ver GAP_MIN_ADVANCE).
