@@ -156,10 +156,25 @@ export interface LocomotionConfig extends PelvisConfig, TorsoConfig, ArmConfig, 
   crouchStepWidth: number;
   /** Crouching: how far the toes turn outwards (degrees, each foot). */
   crouchToeOut: number;
+  /**
+   * Crouching: stopped, one foot ahead of the other (m, between both; positive = the left one ahead, negative = the
+   * right one), the back one on its toes. Only in the steps it takes crouched: crouching where it stands, the feet
+   * don't move.
+   */
+  crouchStagger: number;
+  /** Crouching: how far the heel of the back foot rises (degrees, with the whole `crouchStagger`). */
+  crouchHeelLift: number;
   /** Crouching: additional elbow bend (degrees). */
   crouchElbowBend: number;
   /** Crouching: how far forward the arms move (degrees). */
   crouchArmForward: number;
+  /** Crouching: how far the arms open out to the sides (degrees), for balance. */
+  crouchArmSpread: number;
+  /**
+   * Crouching: arm swing at `crouchMaxSpeed`, as a fraction of `armSwing` (the swing at `walkSpeed`): crouched it
+   * goes slower, and with the swing of walking upright at that speed the arms would hardly move. 0: they don't swing.
+   */
+  crouchArmSwing: number;
   /** Crouching: maximum speed (m/s). */
   crouchMaxSpeed: number;
   /** How fast it crouches or stands up (fraction of a full crouch per second). */
@@ -427,13 +442,17 @@ export const defaultLocomotionConfig: LocomotionConfig = {
   crouchDepth: 0.32,
   crouchHipBack: 0.1,
   crouchPelvisTilt: 15,
-  crouchLean: 20,
+  crouchLean: 28,
   crouchGaze: 12,
   crouchKneeOut: 18,
   crouchStepWidth: 0.08,
   crouchToeOut: 15,
-  crouchElbowBend: 35,
-  crouchArmForward: 15,
+  crouchStagger: 0.35,
+  crouchHeelLift: 40,
+  crouchElbowBend: 25,
+  crouchArmForward: 18,
+  crouchArmSpread: 22,
+  crouchArmSwing: 1,
   crouchMaxSpeed: 0.8,
   crouchRate: 1.8,
 

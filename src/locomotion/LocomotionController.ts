@@ -442,6 +442,24 @@ const RUN_ARM_SWING_BACK = 0.5;
 /** Maximum of the increase of the arm swing with speed (×armSwing). */
 const MAX_ARM_SWING_GAIN = 1.4;
 /**
+ * Crouching, the two arms aren't alike (natural variation, × `variation`, changing slowly): one goes up to this
+ * much further forward (degrees) and the other as much back, and each elbow bends up to this much more or less
+ * (degrees).
+ */
+const CROUCH_ARM_VARY_FORWARD = 8;
+const CROUCH_ARM_VARY_ELBOW = 10;
+/** Rate of that variation (as in updateVariation): it changes every several seconds. */
+const CROUCH_ARM_VARY_RATE = 0.15;
+/** Crouched and stopped, how fast the heel of the back foot rises or lowers (rad/s; see crouchHeel). */
+const CROUCH_HEEL_RATE = 1.5;
+/**
+ * Crouched and stopped with one foot ahead, the arm on the other side goes this much further forward and the other
+ * as much back (degrees, with the whole `crouchStagger`), as when walking.
+ */
+const CROUCH_ARM_LEAD = 14;
+/** Crouching, the hands open: `fingerCurl` × this. */
+const CROUCH_FINGER_CURL = 0.5;
+/**
  * Running, the foot in the air limits the height of the hips (as a leg that has to reach it) during the first
  * SWING_REACH_EARLY of the swing and from SWING_REACH_LATE on. Running fast (pace 1), those windows shrink by
  * FAST_SWING_REACH (the late one, 0.6 of that towards the end).
@@ -709,6 +727,10 @@ export class LocomotionController {
    * (suavizado) solo mientras da pasos; parado se queda como está, para no recolocar los pies al agacharse o levantarse.
    */
   private crouchFeet = 0;
+  /** Parándose o parado (sin velocidad pedida): agachado, un pie por delante del otro (crouchStagger). */
+  private crouchStopping = true;
+  /** Talón levantado del pie de atrás, agachado y parado (rad; ver crouchHeel). */
+  private readonly crouchHeelAngle: Record<Side, number> = { left: 0, right: 0 };
   /** Narrow paths: what it found under and ahead of the body (see NarrowPath). */
   readonly narrowPath: NarrowPath;
   /** How much it is balancing on a narrow path (0–1): follows the path at `narrowRate`. */
@@ -945,7 +967,10 @@ export class LocomotionController {
   /** Natural variation: deterministic noise from the character's seed, and its clock (s). */
   private readonly noise: SmoothNoise;
   private noiseTime = 0;
-  private readonly variationNow = { lean: 0, headYaw: 0, headPitch: 0, armLeft: 1, armRight: 1 };
+  private readonly variationNow = { lean: 0, headYaw: 0, headPitch: 0, armLeft: 1, armRight: 1, crouchArmLead: 0, crouchElbowLeft: 0, crouchElbowRight: 0 };
+  /** Lo que se pasa a los brazos de más de cada uno: lo del salto y, agachado, su variación (ver CROUCH_ARM_VARY). */
+  private readonly armForwardSide = { left: 0, right: 0 };
+  private readonly elbowBendSide = { left: 0, right: 0 };
 
   constructor(
     rig: HumanRig,
@@ -1163,6 +1188,11 @@ export class LocomotionController {
     // Los pies, ya en la postura del agachado que tenga.
     this.crouchFeet = smoothstep(this.crouch);
     this.planner.toeOut = this.crouchFeet * this.config.crouchToeOut * DEG;
+    this.crouchStopping = true;
+    this.planner.stagger = this.crouchFeet * this.config.crouchStagger;
+    const heel = this.config.crouchStagger === 0 ? 0 : this.crouchFeet * this.config.crouchHeelLift * DEG;
+    this.crouchHeelAngle.left = this.config.crouchStagger < 0 ? heel : 0;
+    this.crouchHeelAngle.right = this.config.crouchStagger > 0 ? heel : 0;
     const crouchWidth = this.crouchFeet * this.config.crouchStepWidth;
     this.planner.widthOverride = crouchWidth > 0 ? this.planner.naturalStepWidth() + crouchWidth : null;
     this.planner.syncStepWidth();
@@ -1376,6 +1406,9 @@ export class LocomotionController {
     v.headPitch = 2 * DEG * n(3, 0.35);
     v.armLeft = 1 + 0.12 * n(4, 0.35);
     v.armRight = 1 + 0.12 * n(5, 0.35);
+    v.crouchArmLead = n(6, CROUCH_ARM_VARY_RATE);
+    v.crouchElbowLeft = n(7, CROUCH_ARM_VARY_RATE);
+    v.crouchElbowRight = n(8, CROUCH_ARM_VARY_RATE);
   }
 
   /** Returns the rig to the rest pose (when leaving this mode). */
@@ -1419,6 +1452,9 @@ export class LocomotionController {
     // mueven al agacharse ni al levantarse (se quedan como estaban hasta el próximo paso).
     if (this.gait.mode !== 'idle') this.crouchFeet = k;
     this.planner.toeOut = this.crouchFeet * this.config.crouchToeOut * DEG * (1 - kb) * (1 - kl);
+    // Y parándose (los últimos pasos) o parado, un pie por delante del otro; caminando no (cojearía).
+    this.crouchStopping = this.body.targetSpeed <= IDLE_SPEED * this.config.walkSpeed;
+    this.planner.stagger = this.crouchStopping ? this.crouchFeet * this.config.crouchStagger * (1 - kb) * (1 - kl) : 0;
     this.body.speedLimit = Math.min(
       this.config.runSpeed + (this.config.crouchMaxSpeed - this.config.runSpeed) * k,
       this.config.runSpeed + (this.config.narrowMaxSpeed - this.config.runSpeed) * kb,
@@ -1551,8 +1587,9 @@ export class LocomotionController {
         }
         const k = smoothstep(this.gait.stateProgress(side));
         if (foot.phase !== 'LIFT') this.pushOff[side] = 0;
-        this.toeBend[side] = foot.phase === 'LIFT' ? Math.max(this.heelLift * this.liftCurve(this.gait.stateProgress(side)), this.pushOff[side]) : 0;
-        if (foot.phase === 'LIFT') roll.roll(foot.position, foot.rotation, 'toe', this.toeBend[side]);
+        const heel = this.crouchHeel(side, dt);
+        this.toeBend[side] = foot.phase === 'LIFT' ? Math.max(this.heelLift * this.liftCurve(this.gait.stateProgress(side)), this.pushOff[side], heel) : heel;
+        if (this.toeBend[side] > 0) roll.roll(foot.position, foot.rotation, 'toe', this.toeBend[side]);
         // Solo un pie que acaba de aterrizar baja la punta desde el talón: al echar a andar desde parado,
         // la fase puede reanudarse dentro de la ventana del PLANT con el pie ya plano (saltaba un frame).
         // Y desde el ángulo con el que terminó el swing (planificado corriendo y aterrizando ya caminando,
@@ -1711,7 +1748,11 @@ export class LocomotionController {
     // Caminando, el balanceo crece con la velocidad más que el paso (en el mocap, casi en proporción
     // a la velocidad): el paso ya aporta √v (la separación de los pies respecto a la de walkSpeed),
     // y esto, otra √v.
-    const walkSwing = c.armSwing * Math.min(Math.sqrt(this.poseSpeed / c.walkSpeed), MAX_ARM_SWING_GAIN);
+    // Agachado va más despacio: el balanceo, respecto a crouchMaxSpeed (crouchArmSwing), no a walkSpeed (si no, a
+    // 0,8 m/s apenas ±8°).
+    const swingGain = (speed: number): number => Math.min(Math.sqrt(this.poseSpeed / speed), MAX_ARM_SWING_GAIN);
+    const upright = swingGain(c.walkSpeed);
+    const walkSwing = c.armSwing * (upright + (c.crouchArmSwing * swingGain(c.crouchMaxSpeed) - upright) * k);
     // Tocar: caminando o parado, con los pies en el suelo. Subiendo o bajando (escaleras, rampas), lo que
     // sube el suelo bajo el cuerpo: dónde estará el hombro cuando llegue la mano (sin esto, subiendo una
     // escalera quedaba ~20 cm más arriba de lo previsto y la mano no llegaba a la baranda).
@@ -1738,6 +1779,20 @@ export class LocomotionController {
     this.jumpLimbs = fromStanding ? 1 - (1 - this.jumpLimbs) * Math.exp(-dt / (LEAP_ARM_FADE / 2)) : this.jumpLimbs * Math.exp(-dt / LEAP_ARM_FADE);
     const elbowBend = balancing(relax(mix(c.elbowBend, c.runElbowBend), c.idleElbowBend), c.narrowElbowBend, c.ledgeElbowBend) + k * c.crouchElbowBend + STANDING_ELBOW * this.jumpLimbs;
     this.leapArms(dt, elbowBend);
+    // Agachado, los brazos abiertos (equilibrio), uno más adelante que el otro y las manos abiertas, salvo haciendo
+    // equilibrio en un camino angosto o de espaldas a una pared (tienen su pose).
+    const crouchArms = k * (1 - kArms) * (1 - kl);
+    const v = this.variationNow;
+    // Parado con un pie adelantado (crouchStagger), el brazo del otro lado va delante, como al caminar.
+    const staggerHalf = Math.abs(c.crouchStagger) / 2;
+    const leftAhead = this.tmp.subVectors(feet.left.planted, feet.right.planted).dot(bodyState.forward) / 2;
+    const footLead = this.gait.mode === 'idle' && staggerHalf > 1e-6 ? clamp(leftAhead / staggerHalf, -1, 1) : 0;
+    for (const side of SIDES) {
+      const lead = (side === 'left' ? v.crouchArmLead : -v.crouchArmLead) + ((side === 'left' ? -1 : 1) * footLead * CROUCH_ARM_LEAD) / CROUCH_ARM_VARY_FORWARD;
+      const elbow = side === 'left' ? v.crouchElbowLeft : v.crouchElbowRight;
+      this.armForwardSide[side] = this.leapArmSide[side] + crouchArms * CROUCH_ARM_VARY_FORWARD * lead;
+      this.elbowBendSide[side] = this.leapElbowSide[side] + crouchArms * CROUCH_ARM_VARY_ELBOW * elbow;
+    }
     this.balanceTilt = kArms * c.narrowArmTilt * this.noise.sample(20, this.noiseTime * NARROW_TILT_RATE);
     this.arms.update({
       forward: bodyState.forward,
@@ -1753,18 +1808,18 @@ export class LocomotionController {
       lead: this.gait.blend,
       // Haciendo equilibrio: brazos abiertos, casi sin balanceo, con correcciones lentas (uno sube y el otro baja).
       pose: {
-        armAbduction: balancing(relax(mix(c.armAbduction, c.runArmAbduction), c.idleArmAbduction), c.narrowArmAbduction, c.ledgeArmAbduction) + this.jumping.armSpread(),
+        armAbduction: balancing(relax(mix(c.armAbduction, c.runArmAbduction), c.idleArmAbduction), c.narrowArmAbduction, c.ledgeArmAbduction) + this.jumping.armSpread() + crouchArms * c.crouchArmSpread,
         elbowBend,
         armSwing: balancing(mix(walkSwing, this.gait.run(c.jogArmSwing, c.runArmSwing)), c.narrowArmSwing, 0),
         elbowSwingBend: balancing(mix(c.elbowSwingBend, c.runElbowSwingBend), 0, 0),
         armForward: balancing(relax(c.armForward, c.idleArmForward) - mix(ARM_SWING_BACK * walkSwing, this.gait.run(JOG_ARM_SWING_BACK * c.jogArmSwing, RUN_ARM_SWING_BACK * c.runArmSwing)), c.narrowArmForward, c.ledgeArmForward) + k * c.crouchArmForward,
-        armForwardSide: this.leapArmSide,
+        armForwardSide: this.armForwardSide,
         armReach: this.jumping.armReach(),
         armReachSide: this.jumpReachSide(),
         limbStiffness: 1 + (LEAP_LIMB_STIFFNESS - 1) * Math.max(this.leapLimbs, this.jumpLimbs),
-        elbowBendSide: this.leapElbowSide,
+        elbowBendSide: this.elbowBendSide,
         abductionTilt: this.balanceTilt,
-        fingerCurl: balancing(mix(c.fingerCurl, c.fingerCurl * RUN_FINGER_CURL), NARROW_FINGER_CURL, LEDGE_FINGER_CURL),
+        fingerCurl: balancing(mix(c.fingerCurl, c.fingerCurl * RUN_FINGER_CURL), NARROW_FINGER_CURL, LEDGE_FINGER_CURL) * (1 - (1 - CROUCH_FINGER_CURL) * crouchArms),
         armInward: balancing(mix(0, c.runArmInward), 0, 0),
       },
     });
@@ -2429,6 +2484,28 @@ export class LocomotionController {
     const other = this.feet[side === 'left' ? 'right' : 'left'];
     const ahead = other.phase === 'SWING' ? other.swing.landing : other.planted;
     return ahead.y - foot.planted.y >= this.stairs.edgeHeight;
+  }
+
+  /**
+   * Crouched and stopped with one foot ahead of the other (crouchStagger), the back one stands on its toes: its heel
+   * rises `crouchHeelLift` with the whole stagger behind (half of it from between both feet), less with less. Only
+   * planted (or lifting off); it rises and lowers at CROUCH_HEEL_RATE. Returns the angle (rad).
+   */
+  private crouchHeel(side: Side, dt: number): number {
+    const cfg = this.config;
+    const k = smoothstep(this.crouch);
+    const foot = this.feet[side];
+    const half = Math.abs(cfg.crouchStagger) / 2;
+    let target = 0;
+    if (half > 1e-6 && this.crouchStopping && (foot.phase === 'PLANTED' || foot.phase === 'LIFT')) {
+      const other = this.feet[side === 'left' ? 'right' : 'left'].planted;
+      const f = this.body.state.forward;
+      const behind = ((other.x - foot.planted.x) * f.x + (other.z - foot.planted.z) * f.z) / 2;
+      target = k * cfg.crouchHeelLift * DEG * clamp(behind / half, 0, 1);
+    }
+    const step = CROUCH_HEEL_RATE * dt;
+    this.crouchHeelAngle[side] += clamp(target - this.crouchHeelAngle[side], -step, step);
+    return this.crouchHeelAngle[side];
   }
 
   /** Pose of a foot in LIFT with the heel raised `angle` rad about the toe joint. */

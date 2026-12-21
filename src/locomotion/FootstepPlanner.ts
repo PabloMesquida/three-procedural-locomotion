@@ -31,6 +31,11 @@ export class FootstepPlanner {
   widthOverride: number | null = null;
   /** How far every landing turns the toes outwards (rad, each foot to its side), e.g. crouching. */
   toeOut = 0;
+  /**
+   * How far the left foot's neutral position is ahead of the right one's (m, world; negative = the right one ahead),
+   * e.g. stopping crouched. Each one half of it from where it would be.
+   */
+  stagger = 0;
   /** Added to every landing (world, m), e.g. to put the steps along the middle of a narrow path. */
   readonly landingShift = new Vector3();
 
@@ -156,7 +161,13 @@ export class FootstepPlanner {
    * Neutral position of the ankle (world). The height is the rest height; FootPlacement decides the ground.
    */
   homePosition(side: Side, out: Vector3): Vector3 {
-    return this.rig.root.localToWorld(out.copy(this.homeLocal[side]));
+    out.copy(this.homeLocal[side]);
+    if (this.stagger !== 0 && this.forwardLocal) {
+      // homeLocal está en el espacio local de la raíz (con su escala), como en syncStepWidth.
+      const scale = this.tmp2.setFromMatrixScale(this.rig.root.matrixWorld).x;
+      out.addScaledVector(this.forwardLocal, ((side === 'left' ? 1 : -1) * this.stagger) / 2 / scale);
+    }
+    return this.rig.root.localToWorld(out);
   }
 
   /** Horizontal distance between the foot and its neutral position. */

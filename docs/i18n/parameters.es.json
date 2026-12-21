@@ -196,6 +196,14 @@
       "en": "Crouching: how far the toes turn outwards (degrees, each foot).",
       "es": "Agachado: cuánto giran hacia fuera las puntas de los pies (grados, cada pie)."
     },
+    "crouchStagger": {
+      "en": "Crouching: stopped, one foot ahead of the other (m, between both; positive = the left one ahead, negative = the right one), the back one on its toes. Only in the steps it takes crouched: crouching where it stands, the feet don't move.",
+      "es": "Agachado: parado, un pie por delante del otro (m, entre los dos; positivo = el izquierdo delante, negativo = el derecho), el de atrás sobre la punta. Solo en los pasos que da agachado: al agacharse donde está, los pies no se mueven."
+    },
+    "crouchHeelLift": {
+      "en": "Crouching: how far the heel of the back foot rises (degrees, with the whole `crouchStagger`).",
+      "es": "Agachado: cuánto sube el talón del pie de atrás (grados, con todo `crouchStagger`)."
+    },
     "crouchElbowBend": {
       "en": "Crouching: additional elbow bend (degrees).",
       "es": "Agachado: flexión adicional del codo (grados)."
@@ -203,6 +211,14 @@
     "crouchArmForward": {
       "en": "Crouching: how far forward the arms move (degrees).",
       "es": "Agachado: adelanto de los brazos (grados)."
+    },
+    "crouchArmSpread": {
+      "en": "Crouching: how far the arms open out to the sides (degrees), for balance.",
+      "es": "Agachado: cuánto se abren los brazos hacia los lados (grados), para mantener el equilibrio."
+    },
+    "crouchArmSwing": {
+      "en": "Crouching: arm swing at `crouchMaxSpeed`, as a fraction of `armSwing` (the swing at `walkSpeed`): crouched it goes slower, and with the swing of walking upright at that speed the arms would hardly move. 0: they don't swing.",
+      "es": "Agachado: balanceo de los brazos a `crouchMaxSpeed`, como fracción de `armSwing` (el balanceo a `walkSpeed`): agachado va más despacio, y con el balanceo de caminar erguido a esa velocidad los brazos apenas se moverían. 0: no se balancean."
     },
     "crouchMaxSpeed": {
       "en": "Crouching: maximum speed (m/s).",

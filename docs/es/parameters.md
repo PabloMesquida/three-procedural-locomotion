@@ -4,7 +4,7 @@
 
 <!-- Generado por scripts/gen-docs.mjs a partir del código. No editar a mano: `node scripts/gen-docs.mjs`. -->
 
-160 parámetros. Se pasan al crear el personaje (`config`) o en ejecución (`human.setConfig`); todos son
+164 parámetros. Se pasan al crear el personaje (`config`) o en ejecución (`human.setConfig`); todos son
 opcionales y se validan (nombre, número finito y rango).
 
 - **↔** = longitud del cuerpo: se multiplica por `bodyScale` (tamaño del personaje respecto al de referencia de 1,83 m).
@@ -88,13 +88,17 @@ opcionales y se validan (nombre, número finito y rango).
 | `crouchDepth` ↔ | 0.32 | Agachado: cuánto bajan las caderas (m). |
 | `crouchHipBack` ↔ | 0.1 | Agachado: cuánto retroceden las caderas para mantener el equilibrio (m). |
 | `crouchPelvisTilt` | 15 | Agachado: inclinación de la pelvis hacia delante (grados). |
-| `crouchLean` | 20 | Agachado: inclinación adicional del torso hacia delante (grados), repartida entre la parte baja de la columna y el pecho para que la espalda se curve; el cuello endereza parte de ella hacia atrás. |
+| `crouchLean` | 28 | Agachado: inclinación adicional del torso hacia delante (grados), repartida entre la parte baja de la columna y el pecho para que la espalda se curve; el cuello endereza parte de ella hacia atrás. |
 | `crouchGaze` | 12 | Agachado: cuánto baja la mirada (grados). |
 | `crouchKneeOut` | 18 | Agachado: cuánto se abren las rodillas hacia fuera (grados, alrededor de la vertical). |
 | `crouchStepWidth` ↔ | 0.08 | Agachado: cuánto más se separan los pies (m, entre los dos). |
 | `crouchToeOut` | 15 | Agachado: cuánto giran hacia fuera las puntas de los pies (grados, cada pie). |
-| `crouchElbowBend` | 35 | Agachado: flexión adicional del codo (grados). |
-| `crouchArmForward` | 15 | Agachado: adelanto de los brazos (grados). |
+| `crouchStagger` ↔ | 0.35 | Agachado: parado, un pie por delante del otro (m, entre los dos; positivo = el izquierdo delante, negativo = el derecho), el de atrás sobre la punta. Solo en los pasos que da agachado: al agacharse donde está, los pies no se mueven. |
+| `crouchHeelLift` | 40 | Agachado: cuánto sube el talón del pie de atrás (grados, con todo `crouchStagger`). |
+| `crouchElbowBend` | 25 | Agachado: flexión adicional del codo (grados). |
+| `crouchArmForward` | 18 | Agachado: adelanto de los brazos (grados). |
+| `crouchArmSpread` | 22 | Agachado: cuánto se abren los brazos hacia los lados (grados), para mantener el equilibrio. |
+| `crouchArmSwing` | 1 | Agachado: balanceo de los brazos a `crouchMaxSpeed`, como fracción de `armSwing` (el balanceo a `walkSpeed`): agachado va más despacio, y con el balanceo de caminar erguido a esa velocidad los brazos apenas se moverían. 0: no se balancean. |
 | `crouchMaxSpeed` | 0.8 | Agachado: velocidad máxima (m/s). |
 | `crouchRate` | 1.8 | Rapidez con la que se agacha o se levanta (fracción de agachado por segundo). |
 
